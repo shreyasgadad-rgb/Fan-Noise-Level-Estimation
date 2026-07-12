@@ -1,0 +1,1402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fan Noise Level Estimation · AI/ML</title>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js">
+    </script>
+    <!-- TensorFlow.js -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.16.0/dist/tf.min.js">
+    </script>
+    <style>
+        /* ── Reset & Base ── */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: #0b1120;
+            color: #e8edf5;
+            padding: 1.5rem;
+            min-height: 100vh;
+        }
+        .app {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        /* ── Header ── */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+            padding: 1.2rem 2rem;
+            background: #141e33;
+            border-radius: 16px;
+            border: 1px solid #2a3a55;
+            margin-bottom: 2rem;
+        }
+        .header h1 {
+            font-size: 1.6rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #60a5fa, #a78bfa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .header .badge {
+            font-size: 0.75rem;
+            background: #1e2a45;
+            padding: 0.4rem 1rem;
+            border-radius: 30px;
+            border: 1px solid #3a4a6a;
+            color: #94a3b8;
+        }
+        .header .badge span {
+            color: #60a5fa;
+            font-weight: 600;
+        }
+
+        /* ── Stats Grid ── */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        .stat-card {
+            background: #141e33;
+            border: 1px solid #2a3a55;
+            border-radius: 12px;
+            padding: 1rem 1.2rem;
+            transition: border-color 0.2s;
+        }
+        .stat-card:hover {
+            border-color: #4a6a8a;
+        }
+        .stat-card .number {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: #60a5fa;
+            line-height: 1.2;
+        }
+        .stat-card .label {
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: #94a3b8;
+            margin-top: 0.15rem;
+        }
+        .stat-card .sub {
+            font-size: 0.65rem;
+            color: #6a8aaa;
+            margin-top: 0.2rem;
+        }
+        .stat-card .number.gold {
+            color: #fbbf24;
+        }
+        .stat-card .number.green {
+            color: #4ade80;
+        }
+
+        /* ── Main Layout ── */
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+        @media (max-width: 900px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .panel {
+            background: #141e33;
+            border: 1px solid #2a3a55;
+            border-radius: 12px;
+            padding: 1.5rem;
+        }
+        .panel h2 {
+            font-size: 1rem;
+            font-weight: 600;
+            color: #e8edf5;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+        .panel h2 .icon {
+            font-size: 1.2rem;
+        }
+
+        /* ── Form ── */
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.7rem 1rem;
+            margin-bottom: 0.7rem;
+        }
+        @media (max-width: 500px) {
+            .form-row {
+                grid-template-columns: 1fr;
+            }
+        }
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.15rem;
+        }
+        .form-group label {
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #94a3b8;
+            font-weight: 500;
+        }
+        .form-group input {
+            background: #0b1120;
+            border: 1px solid #2a3a55;
+            border-radius: 8px;
+            padding: 0.45rem 0.8rem;
+            color: #e8edf5;
+            font-size: 0.85rem;
+            transition: border-color 0.2s;
+            outline: none;
+            width: 100%;
+        }
+        .form-group input:focus {
+            border-color: #60a5fa;
+            box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.15);
+        }
+        .form-group input::placeholder {
+            color: #4a5a6a;
+        }
+        .form-group .hint {
+            font-size: 0.6rem;
+            color: #4a6a8a;
+        }
+        .form-group .warning {
+            font-size: 0.6rem;
+            color: #fbbf24;
+        }
+
+        .btn {
+            padding: 0.5rem 1.2rem;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+        .btn-primary {
+            background: #2563eb;
+            color: white;
+        }
+        .btn-primary:hover {
+            background: #1d4ed8;
+            transform: translateY(-1px);
+        }
+        .btn-success {
+            background: #16a34a;
+            color: white;
+        }
+        .btn-success:hover {
+            background: #15803d;
+            transform: translateY(-1px);
+        }
+        .btn-danger {
+            background: #dc2626;
+            color: white;
+        }
+        .btn-danger:hover {
+            background: #b91c1c;
+        }
+        .btn-outline {
+            background: transparent;
+            color: #94a3b8;
+            border: 1px solid #2a3a55;
+        }
+        .btn-outline:hover {
+            border-color: #4a6a8a;
+            color: #e8edf5;
+        }
+        .btn-sm {
+            padding: 0.25rem 0.7rem;
+            font-size: 0.7rem;
+        }
+        .btn-block {
+            width: 100%;
+            justify-content: center;
+        }
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .btn .spinner {
+            display: inline-block;
+            width: 14px;
+            height: 14px;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+        }
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .action-row {
+            display: flex;
+            gap: 0.7rem;
+            flex-wrap: wrap;
+            margin-top: 0.5rem;
+        }
+
+        /* ── Fan Table ── */
+        .table-wrap {
+            overflow-x: auto;
+            margin-top: 0.6rem;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.78rem;
+        }
+        th {
+            text-align: left;
+            padding: 0.4rem 0.5rem;
+            color: #94a3b8;
+            font-weight: 500;
+            border-bottom: 1px solid #2a3a55;
+            text-transform: uppercase;
+            font-size: 0.6rem;
+            letter-spacing: 0.04em;
+            white-space: nowrap;
+        }
+        td {
+            padding: 0.4rem 0.5rem;
+            border-bottom: 1px solid #1a2a3a;
+            color: #e8edf5;
+        }
+        td .delete-btn {
+            background: none;
+            border: none;
+            color: #dc2626;
+            cursor: pointer;
+            font-size: 1rem;
+            opacity: 0.5;
+            transition: opacity 0.2s;
+        }
+        td .delete-btn:hover {
+            opacity: 1;
+        }
+        .empty-state {
+            text-align: center;
+            padding: 1.8rem 1rem;
+            color: #4a5a6a;
+            font-size: 0.85rem;
+        }
+        .table-note {
+            font-size: 0.6rem;
+            color: #4a6a8a;
+            margin-top: 0.3rem;
+            font-style: italic;
+        }
+
+        /* ── Results ── */
+        .result-box {
+            background: #0b1120;
+            border-radius: 10px;
+            padding: 0.8rem 1.2rem;
+            margin-top: 0.8rem;
+            border: 1px solid #1a2a3a;
+        }
+        .result-box .label {
+            font-size: 0.65rem;
+            color: #94a3b8;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .result-box .value {
+            font-size: 1.6rem;
+            font-weight: 700;
+            color: #60a5fa;
+        }
+        .result-box .value.gold {
+            color: #fbbf24;
+        }
+        .result-box .value.green {
+            color: #4ade80;
+        }
+        .result-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.8rem;
+            margin-top: 0.6rem;
+        }
+
+        /* ─── Charts ── */
+        .chart-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.2rem;
+            margin-top: 0.8rem;
+        }
+        @media (max-width: 700px) {
+            .chart-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .chart-box {
+            background: #0b1120;
+            border-radius: 10px;
+            padding: 0.8rem;
+            border: 1px solid #1a2a3a;
+            height: 240px;
+            position: relative;
+        }
+        .chart-box h4 {
+            font-size: 0.7rem;
+            color: #94a3b8;
+            font-weight: 500;
+            margin-bottom: 0.4rem;
+            text-align: center;
+        }
+        .chart-box canvas {
+            width: 100% !important;
+            height: calc(100% - 20px) !important;
+        }
+
+        /* ── Model Info ── */
+        .model-info {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 0.6rem 1rem;
+            background: #0b1120;
+            border-radius: 10px;
+            padding: 0.8rem 1.2rem;
+            border: 1px solid #1a2a3a;
+            margin-top: 0.6rem;
+            font-size: 0.7rem;
+        }
+        .model-info .item .label {
+            color: #6a8aaa;
+            text-transform: uppercase;
+            font-size: 0.6rem;
+            letter-spacing: 0.04em;
+        }
+        .model-info .item .value {
+            color: #e8edf5;
+            font-weight: 500;
+        }
+        .model-info .item .value.highlight {
+            color: #60a5fa;
+        }
+
+        /* ── Footer ── */
+        .footer {
+            margin-top: 2rem;
+            padding-top: 1rem;
+            border-top: 1px solid #1a2a3a;
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 0.5rem 1rem;
+            font-size: 0.65rem;
+            color: #4a5a6a;
+        }
+        .footer .disclaimer {
+            color: #6a8aaa;
+            font-style: italic;
+            width: 100%;
+            padding: 0.5rem 0;
+            border-top: 1px solid #1a2a3a;
+            margin-top: 0.3rem;
+        }
+
+        /* ── Utility ── */
+        .mt-1 {
+            margin-top: 0.6rem;
+        }
+        .mb-1 {
+            margin-bottom: 0.6rem;
+        }
+        .flex {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .flex-between {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .gap-1 {
+            gap: 0.4rem;
+        }
+        .text-muted {
+            color: #6a8aaa;
+        }
+        .text-sm {
+            font-size: 0.7rem;
+        }
+        .text-xs {
+            font-size: 0.6rem;
+        }
+        .tag {
+            background: #1e2a45;
+            padding: 0.1rem 0.6rem;
+            border-radius: 20px;
+            font-size: 0.55rem;
+            color: #94a3b8;
+            border: 1px solid #2a3a55;
+        }
+
+        /* scrollbar */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0b1120;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2a3a55;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #3a4a6a;
+        }
+    </style>
+</head>
+<body>
+    <div class="app" id="app">
+
+        <!-- ─── HEADER ─── -->
+        <header class="header">
+            <div>
+                <h1>🌀 Fan Noise Level Estimation</h1>
+                <div style="font-size:0.7rem;color:#6a8aaa;margin-top:0.2rem;">
+                    Artificial Neural Network (ANN) Regression · <span id="datasetSize">0</span> synthetic records
+                </div>
+            </div>
+            <div class="badge">
+                <span id="fanCountBadge">0</span> fans · cumulative <span id="cumulativeBadge">—</span> dB(A)
+            </div>
+        </header>
+
+        <!-- ─── STATS ─── -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="number" id="statFans">0</div>
+                <div class="label">Fans Analyzed</div>
+                <div class="sub">active in system</div>
+            </div>
+            <div class="stat-card">
+                <div class="number" id="statIndividual">—</div>
+                <div class="label">Individual Noise</div>
+                <div class="sub">latest prediction</div>
+            </div>
+            <div class="stat-card">
+                <div class="number gold" id="statCumulative">—</div>
+                <div class="label">Cumulative System Noise</div>
+                <div class="sub">logarithmic sum</div>
+            </div>
+            <div class="stat-card">
+                <div class="number green" id="statModel">✅</div>
+                <div class="label">Model Status</div>
+                <div class="sub" id="modelStatusText">training...</div>
+            </div>
+        </div>
+
+        <!-- ─── MODEL PERFORMANCE (MAE, RMSE, R²) ─── -->
+        <div class="stats-grid" id="perfStats" style="margin-bottom:1.5rem;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));">
+            <div class="stat-card">
+                <div class="number" id="perfMAE" style="font-size:1.4rem;">—</div>
+                <div class="label">MAE (dB)</div>
+            </div>
+            <div class="stat-card">
+                <div class="number" id="perfRMSE" style="font-size:1.4rem;">—</div>
+                <div class="label">RMSE (dB)</div>
+            </div>
+            <div class="stat-card">
+                <div class="number" id="perfR2" style="font-size:1.4rem;">—</div>
+                <div class="label">R² Score</div>
+            </div>
+        </div>
+
+        <!-- ─── MAIN GRID ─── -->
+        <div class="main-grid">
+
+            <!-- LEFT: Fan Input -->
+            <div class="panel">
+                <h2><span class="icon">➕</span> Add Fan</h2>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Fan Name</label>
+                        <input id="fanName" type="text" placeholder="e.g. CPU Fan" value="CPU Fan" />
+                    </div>
+                    <div class="form-group">
+                        <label>Rated Noise (dB(A))</label>
+                        <input id="ratedNoise" type="number" step="0.1" placeholder="e.g. 35" value="35" />
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Actual Voltage (V)</label>
+                        <input id="actualVoltage" type="number" step="0.1" placeholder="e.g. 12.0" value="12.0" />
+                    </div>
+                    <div class="form-group">
+                        <label>Actual Current (A)</label>
+                        <input id="actualCurrent" type="number" step="0.01" placeholder="e.g. 0.45" value="0.45" />
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Actual Power (W) <span class="hint">(auto-calc from V×A)</span></label>
+                        <input id="actualPower" type="number" step="0.1" placeholder="e.g. 5.4" value="5.4" />
+                    </div>
+                    <div class="form-group">
+                        <label>Actual RPM</label>
+                        <input id="actualRpm" type="number" step="1" placeholder="e.g. 3200" value="3200" />
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Fan Diameter (mm)</label>
+                        <input id="fanDiameter" type="number" step="0.5" placeholder="e.g. 120" value="120" />
+                        <span class="warning" id="rangeWarning" style="display:none;">⚠️ Value outside training range</span>
+                    </div>
+                    <div class="form-group" style="justify-content:flex-end;">
+                        <button class="btn btn-primary btn-block" id="addFanBtn" style="margin-top:auto;">➕ Add Fan</button>
+                    </div>
+                </div>
+
+                <div class="action-row" style="margin-top:0.6rem;">
+                    <button class="btn btn-success" id="predictBtn">🔮 Predict All</button>
+                    <button class="btn btn-outline" id="clearFansBtn">🗑️ Clear All</button>
+                    <button class="btn btn-outline" id="loadSampleBtn">📋 Load Sample</button>
+                </div>
+            </div>
+
+            <!-- RIGHT: Fan List & Results -->
+            <div class="panel">
+                <h2><span class="icon">📋</span> Fan List</h2>
+                <div id="fanTableWrap" class="table-wrap">
+                    <div class="empty-state" id="emptyState">No fans added yet. Add a fan using the form.</div>
+                    <table id="fanTable" style="display:none;">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>V</th>
+                                <th>A</th>
+                                <th>W</th>
+                                <th>RPM</th>
+                                <th>Pred. dB(A)</th>
+                                <th>Contrib.</th>
+                                <th style="width:28px;"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="fanTableBody"></tbody>
+                    </table>
+                </div>
+                <div class="table-note" id="tableNote" style="display:none;">Contrib. = Acoustic energy contribution percentage</div>
+
+                <!-- Cumulative result -->
+                <div class="result-box" id="cumulativeBox" style="display:none;">
+                    <div class="flex-between">
+                        <span class="label">Total Cumulative System Noise</span>
+                        <span class="tag" id="cumulativeFormula">10·log₁₀(Σ 10^(Li/10))</span>
+                    </div>
+                    <div class="value gold" id="cumulativeValue">—</div>
+                    <div class="text-sm text-muted" style="margin-top:0.15rem;" id="cumulativeDetail"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ─── CHARTS ─── -->
+        <div class="panel" style="margin-bottom:1.5rem;">
+            <h2><span class="icon">📊</span> Visualizations</h2>
+            <div class="chart-grid">
+                <div class="chart-box">
+                    <h4>Individual Fan Noise (dB(A))</h4>
+                    <canvas id="barChartNoise"></canvas>
+                </div>
+                <div class="chart-box">
+                    <h4>Power vs Predicted Noise</h4>
+                    <canvas id="barChartPower"></canvas>
+                </div>
+                <div class="chart-box" style="grid-column: 1 / -1; height: 260px;">
+                    <h4>Acoustic Noise Contribution (energy-based)</h4>
+                    <canvas id="pieChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- ─── MODEL INFORMATION ─── -->
+        <div class="panel" style="margin-bottom:1.5rem;">
+            <h2><span class="icon">🧠</span> Model Information</h2>
+            <div class="model-info" id="modelInfo">
+                <div class="item"><span class="label">Model</span><div class="value highlight">Artificial Neural Network (ANN) Regression</div></div>
+                <div class="item"><span class="label">Training Dataset</span><div class="value">Synthetic Fan Dataset</div></div>
+                <div class="item"><span class="label">Dataset Size</span><div class="value" id="infoDatasetSize">500</div></div>
+                <div class="item"><span class="label">Train/Test Split</span><div class="value">80% / 20%</div></div>
+                <div class="item" style="grid-column:1/-1;"><span class="label">Input Features</span>
+                    <div class="value" style="font-size:0.7rem;color:#94a3b8;">
+                        Actual Voltage · Actual Current · Actual Power · Actual RPM · Fan Diameter · Rated Noise Level
+                    </div>
+                </div>
+                <div class="item" style="grid-column:1/-1;"><span class="label">Prediction Output</span>
+                    <div class="value" style="font-size:0.7rem;color:#94a3b8;">Estimated Fan Noise Level in dB(A)</div>
+                </div>
+            </div>
+            <div style="margin-top:0.6rem;padding:0.5rem 1rem;background:#0b1120;border-radius:8px;border:1px solid #1a2a3a;font-size:0.7rem;color:#6a8aaa;">
+                ⚠️ <strong style="color:#fbbf24;">Demonstration Model:</strong> This application currently uses synthetic training data. For industrial deployment and accurate engineering prediction, the model must be retrained and validated using actual experimental fan test data.
+            </div>
+        </div>
+
+        <!-- ─── FOOTER ─── -->
+        <footer class="footer">
+            <span>Fan Noise Level Estimation · AI/ML Proof of Concept</span>
+            <span>Model: ANN Regression · Dataset: Synthetic (500 records)</span>
+            <div class="disclaimer">⚠️ Demonstration Model — Synthetic data only. Not for industrial use without real test data validation.</div>
+        </footer>
+    </div>
+
+    <script>
+        // ════════════════════════════════════════════════════════════════
+        // 1.  SYNTHETIC DATASET GENERATION (improved relationships)
+        // ════════════════════════════════════════════════════════════════
+
+        function generateSyntheticData(n = 500) {
+            const data = [];
+            for (let i = 0; i < n; i++) {
+                // Realistic ranges
+                const V = 5 + Math.random() * 19; // 5–24 V
+                const I = 0.1 + Math.random() * 1.5; // 0.1–1.6 A
+                // Actual Power = V × I with small realistic variation (±5%)
+                const P = V * I * (0.95 + Math.random() * 0.10);
+                const RPM = 800 + Math.random() * 5200; // 800–6000 RPM
+                const D = 60 + Math.random() * 160; // 60–220 mm
+                const ratedN = 18 + Math.random() * 32; // 18–50 dB(A)
+
+                // Actual Noise: physically consistent relationship
+                // Base = rated noise
+                let noise = ratedN;
+                // Power effect: +0.5 to 1.8 dB per W above 1W
+                noise += (P - 1) * (0.7 + Math.random() * 0.5);
+                // RPM effect: +1.0 to 2.2 dB per 1000 RPM above 1000
+                noise += ((RPM - 1000) / 1000) * (1.2 + Math.random() * 0.8);
+                // Diameter effect: larger diameter → slightly quieter (better airflow)
+                noise -= (D - 120) * (0.012 + Math.random() * 0.008);
+                // Voltage effect: minor
+                noise += (V - 12) * (0.08 + Math.random() * 0.12);
+                // Random variation
+                noise += (Math.random() - 0.5) * 2.5;
+
+                noise = Math.max(15, Math.min(75, noise));
+
+                data.push({
+                    actualVoltage: Math.round(V * 10) / 10,
+                    actualCurrent: Math.round(I * 100) / 100,
+                    actualPower: Math.round(P * 10) / 10,
+                    actualRPM: Math.round(RPM),
+                    fanDiameter: Math.round(D * 2) / 2,
+                    ratedNoise: Math.round(ratedN * 10) / 10,
+                    actualNoise: Math.round(noise * 10) / 10,
+                });
+            }
+            return data;
+        }
+
+        const SYNTHETIC_DATA = generateSyntheticData(500);
+        document.getElementById('datasetSize').textContent = SYNTHETIC_DATA.length;
+        document.getElementById('infoDatasetSize').textContent = SYNTHETIC_DATA.length;
+
+        // ── features ──
+        const FEATURES = ['actualVoltage', 'actualCurrent', 'actualPower', 'actualRPM', 'fanDiameter', 'ratedNoise'];
+        const TARGET = 'actualNoise';
+
+        // ── helper: split data ──
+        function trainTestSplit(data, testRatio = 0.2) {
+            const shuffled = [...data];
+            for (let i = shuffled.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+            }
+            const splitIdx = Math.floor(shuffled.length * (1 - testRatio));
+            return {
+                train: shuffled.slice(0, splitIdx),
+                test: shuffled.slice(splitIdx)
+            };
+        }
+
+        // ── data to tensors ──
+        function dataToTensors(data, features, target) {
+            const xs = [];
+            const ys = [];
+            for (const d of data) {
+                xs.push(features.map(f => d[f]));
+                ys.push(d[target]);
+            }
+            return { xs: tf.tensor2d(xs), ys: tf.tensor1d(ys) };
+        }
+
+        // ════════════════════════════════════════════════════════════════
+        // 2.  TRAIN MODEL (ANN Regression) with proper train/test split
+        // ════════════════════════════════════════════════════════════════
+
+        let model = null;
+        let modelTrained = false;
+        let normMins = null;
+        let normRanges = null;
+        let trainData = null;
+        let testData = null;
+        let modelMetrics = { mae: null, rmse: null, r2: null };
+
+        async function trainModel() {
+            const statusEl = document.getElementById('modelStatusText');
+            statusEl.textContent = 'training...';
+            const btn = document.getElementById('predictBtn');
+            btn.disabled = true;
+
+            // Split data
+            const split = trainTestSplit(SYNTHETIC_DATA, 0.2);
+            trainData = split.train;
+            testData = split.test;
+
+            // Compute normalization params from TRAINING data only
+            const trainXs = trainData.map(d => FEATURES.map(f => d[f]));
+            const mins = [];
+            const maxs = [];
+            for (let i = 0; i < FEATURES.length; i++) {
+                const col = trainXs.map(row => row[i]);
+                mins.push(Math.min(...col));
+                maxs.push(Math.max(...col));
+            }
+            normMins = mins;
+            normRanges = maxs.map((m, i) => m - mins[i] || 1);
+
+            // Normalize training data
+            const trainXsNorm = trainXs.map(row => row.map((v, i) => (v - normMins[i]) / normRanges[i]));
+            const trainYs = trainData.map(d => d[TARGET]);
+
+            const xsTensor = tf.tensor2d(trainXsNorm);
+            const ysTensor = tf.tensor1d(trainYs);
+
+            // Build model
+            model = tf.sequential();
+            model.add(tf.layers.dense({ units: 64, activation: 'relu', inputShape: [FEATURES.length] }));
+            model.add(tf.layers.dropout({ rate: 0.2 }));
+            model.add(tf.layers.dense({ units: 32, activation: 'relu' }));
+            model.add(tf.layers.dense({ units: 1 }));
+
+            model.compile({
+                optimizer: tf.train.adam(0.001),
+                loss: 'meanSquaredError',
+                metrics: ['mae']
+            });
+
+            // Train
+            await model.fit(xsTensor, ysTensor, {
+                epochs: 80,
+                batchSize: 32,
+                shuffle: true,
+                callbacks: {
+                    onEpochEnd: (epoch, logs) => {
+                        if (epoch % 10 === 0) {
+                            statusEl.textContent = `epoch ${epoch+1}/80 · loss: ${logs.loss.toFixed(3)}`;
+                        }
+                    }
+                }
+            });
+
+            // ── Evaluate on TEST data ──
+            const testXs = testData.map(d => FEATURES.map(f => d[f]));
+            const testXsNorm = testXs.map(row => row.map((v, i) => (v - normMins[i]) / normRanges[i]));
+            const testYs = testData.map(d => d[TARGET]);
+
+            const testXsTensor = tf.tensor2d(testXsNorm);
+            const testYsTensor = tf.tensor1d(testYs);
+
+            const predTensor = model.predict(testXsTensor);
+            const preds = predTensor.dataSync();
+            const trueVals = testYsTensor.dataSync();
+
+            // MAE
+            let mae = 0;
+            for (let i = 0; i < preds.length; i++) {
+                mae += Math.abs(preds[i] - trueVals[i]);
+            }
+            mae /= preds.length;
+
+            // RMSE
+            let rmse = 0;
+            for (let i = 0; i < preds.length; i++) {
+                rmse += (preds[i] - trueVals[i]) ** 2;
+            }
+            rmse = Math.sqrt(rmse / preds.length);
+
+            // R²
+            const meanY = trueVals.reduce((a, b) => a + b, 0) / trueVals.length;
+            let ssTot = 0,
+                ssRes = 0;
+            for (let i = 0; i < preds.length; i++) {
+                ssTot += (trueVals[i] - meanY) ** 2;
+                ssRes += (trueVals[i] - preds[i]) ** 2;
+            }
+            const r2 = 1 - ssRes / ssTot;
+
+            modelMetrics.mae = mae;
+            modelMetrics.rmse = rmse;
+            modelMetrics.r2 = r2;
+
+            // Display metrics
+            document.getElementById('perfMAE').textContent = mae.toFixed(2);
+            document.getElementById('perfRMSE').textContent = rmse.toFixed(2);
+            document.getElementById('perfR2').textContent = r2.toFixed(4);
+
+            statusEl.textContent = `✅ ready · MAE: ${mae.toFixed(2)} dB · R²: ${r2.toFixed(3)}`;
+            modelTrained = true;
+            btn.disabled = false;
+            document.getElementById('statModel').textContent = '✅';
+            document.getElementById('modelStatusText').textContent =
+                `ready · MAE: ${mae.toFixed(2)} dB · R²: ${r2.toFixed(3)}`;
+
+            // Clean up tensors
+            xsTensor.dispose();
+            ysTensor.dispose();
+            testXsTensor.dispose();
+            testYsTensor.dispose();
+            predTensor.dispose();
+
+            return model;
+        }
+
+        // ── prediction function using stored normalization ──
+        function predictFan(fan) {
+            if (!model || !modelTrained || !normMins || !normRanges) return null;
+            const input = FEATURES.map(f => fan[f]);
+            const norm = input.map((v, i) => (v - normMins[i]) / normRanges[i]);
+            const tensor = tf.tensor2d([norm]);
+            const pred = model.predict(tensor);
+            const val = pred.dataSync()[0];
+            tensor.dispose();
+            pred.dispose();
+            return Math.round(val * 10) / 10;
+        }
+
+        // ── range check ──
+        function isWithinTrainingRange(fan) {
+            if (!normMins || !normRanges) return true;
+            for (let i = 0; i < FEATURES.length; i++) {
+                const val = fan[FEATURES[i]];
+                const min = normMins[i];
+                const max = min + normRanges[i];
+                // Allow 20% outside range before warning
+                const margin = (max - min) * 0.2;
+                if (val < min - margin || val > max + margin) return false;
+            }
+            return true;
+        }
+
+        // ════════════════════════════════════════════════════════════════
+        // 3.  APPLICATION STATE
+        // ════════════════════════════════════════════════════════════════
+
+        let fans = [];
+        let predictions = {}; // fanId -> predicted dB
+        let fanCounter = 0;
+
+        // ── DOM refs ──
+        const fanNameInput = document.getElementById('fanName');
+        const ratedNoiseInput = document.getElementById('ratedNoise');
+        const actualVoltageInput = document.getElementById('actualVoltage');
+        const actualCurrentInput = document.getElementById('actualCurrent');
+        const actualPowerInput = document.getElementById('actualPower');
+        const actualRpmInput = document.getElementById('actualRpm');
+        const fanDiameterInput = document.getElementById('fanDiameter');
+        const rangeWarning = document.getElementById('rangeWarning');
+
+        const addBtn = document.getElementById('addFanBtn');
+        const predictBtn = document.getElementById('predictBtn');
+        const clearBtn = document.getElementById('clearFansBtn');
+        const loadSampleBtn = document.getElementById('loadSampleBtn');
+
+        const tableBody = document.getElementById('fanTableBody');
+        const table = document.getElementById('fanTable');
+        const emptyState = document.getElementById('emptyState');
+        const tableNote = document.getElementById('tableNote');
+        const cumulativeBox = document.getElementById('cumulativeBox');
+        const cumulativeValue = document.getElementById('cumulativeValue');
+        const cumulativeDetail = document.getElementById('cumulativeDetail');
+
+        const statFans = document.getElementById('statFans');
+        const statIndividual = document.getElementById('statIndividual');
+        const statCumulative = document.getElementById('statCumulative');
+        const fanCountBadge = document.getElementById('fanCountBadge');
+        const cumulativeBadge = document.getElementById('cumulativeBadge');
+
+        // ── Chart refs ──
+        let chartNoise = null,
+            chartPower = null,
+            chartPie = null;
+
+        // ── helpers ──
+
+        // NEW: read form values without side effects
+        function readFanForm() {
+            const name = fanNameInput.value.trim() || 'Fan';
+            const ratedNoise = parseFloat(ratedNoiseInput.value) || 35;
+            const actualVoltage = parseFloat(actualVoltageInput.value) || 12;
+            const actualCurrent = parseFloat(actualCurrentInput.value) || 0.45;
+            const actualPower = parseFloat(actualPowerInput.value) || (actualVoltage * actualCurrent);
+            const actualRPM = parseFloat(actualRpmInput.value) || 3200;
+            const fanDiameter = parseFloat(fanDiameterInput.value) || 120;
+            return {
+                name,
+                ratedNoise,
+                actualVoltage,
+                actualCurrent,
+                actualPower,
+                actualRPM,
+                fanDiameter,
+            };
+        }
+
+        function validateFan(fan) {
+            const errors = [];
+            if (!fan.name || fan.name.trim().length === 0) errors.push('Fan name is required.');
+            if (fan.actualVoltage < 0) errors.push('Voltage cannot be negative.');
+            if (fan.actualCurrent < 0) errors.push('Current cannot be negative.');
+            if (fan.actualPower < 0) errors.push('Power cannot be negative.');
+            if (fan.actualRPM < 0) errors.push('RPM cannot be negative.');
+            if (fan.fanDiameter < 0) errors.push('Diameter cannot be negative.');
+            if (fan.actualRPM === 0) errors.push('RPM cannot be zero.');
+            if (fan.fanDiameter === 0) errors.push('Diameter cannot be zero.');
+            if (fan.ratedNoise < 0) errors.push('Rated noise cannot be negative.');
+            return errors;
+        }
+
+        // Add fan with side-effect-free read and proper ID assignment
+        function addFanToSystem(fanData) {
+            const errors = validateFan(fanData);
+            if (errors.length > 0) {
+                alert('Validation errors:\n' + errors.join('\n'));
+                return false;
+            }
+            if (!isWithinTrainingRange(fanData)) {
+                if (!confirm('⚠️ One or more values are significantly outside the training data range.\nPredictions may be unreliable. Continue anyway?')) {
+                    return false;
+                }
+            }
+            const fan = { ...fanData, id: ++fanCounter };
+            fans.push(fan);
+            predictions[fan.id] = null;
+            renderTable();
+            updateStats();
+            updateCharts();
+            cumulativeBox.style.display = 'none';
+            return true;
+        }
+
+        function removeFan(id) {
+            fans = fans.filter(f => f.id !== id);
+            delete predictions[id];
+            renderTable();
+            updateStats();
+            updateCharts();
+            if (fans.length === 0) cumulativeBox.style.display = 'none';
+        }
+
+        function clearAllFans() {
+            fans = [];
+            predictions = {};
+            fanCounter = 0;
+            renderTable();
+            updateStats();
+            updateCharts();
+            cumulativeBox.style.display = 'none';
+        }
+
+        function loadSampleFans() {
+            clearAllFans();
+            const samples = [
+                { name: 'CPU Fan', ratedNoise: 32, actualVoltage: 12, actualCurrent: 0.35, actualPower: 4.2, actualRPM: 2800,
+                    fanDiameter: 92 },
+                { name: 'GPU Fan', ratedNoise: 38, actualVoltage: 12, actualCurrent: 0.55, actualPower: 6.6, actualRPM: 3400,
+                    fanDiameter: 120 },
+                { name: 'PSU Fan', ratedNoise: 30, actualVoltage: 12, actualCurrent: 0.25, actualPower: 3.0, actualRPM: 2200,
+                    fanDiameter: 135 },
+                { name: 'Case Fan 1', ratedNoise: 28, actualVoltage: 12, actualCurrent: 0.20, actualPower: 2.4,
+                    actualRPM: 1800, fanDiameter: 140 },
+                { name: 'Case Fan 2', ratedNoise: 34, actualVoltage: 12, actualCurrent: 0.42, actualPower: 5.0,
+                    actualRPM: 3000, fanDiameter: 120 },
+                { name: 'Radiator Fan', ratedNoise: 36, actualVoltage: 12, actualCurrent: 0.48, actualPower: 5.8,
+                    actualRPM: 3200, fanDiameter: 120 },
+            ];
+            for (const s of samples) {
+                // Assign ID and push directly (we reuse fanCounter)
+                const fan = { ...s, id: ++fanCounter };
+                fans.push(fan);
+                predictions[fan.id] = null;
+            }
+            renderTable();
+            updateStats();
+            updateCharts();
+            cumulativeBox.style.display = 'none';
+        }
+
+        // ── cumulative noise ──
+        function calcCumulative(noiseValues) {
+            if (noiseValues.length === 0) return null;
+            const sum = noiseValues.reduce((acc, v) => acc + Math.pow(10, v / 10), 0);
+            return 10 * Math.log10(sum);
+        }
+
+        // ── acoustic energy contribution ──
+        function calcContributions(noiseValues) {
+            if (noiseValues.length === 0) return [];
+            const energies = noiseValues.map(v => Math.pow(10, v / 10));
+            const total = energies.reduce((a, b) => a + b, 0);
+            return energies.map(e => (e / total) * 100);
+        }
+
+        // ── render table ──
+        function renderTable() {
+            if (fans.length === 0) {
+                table.style.display = 'none';
+                emptyState.style.display = 'block';
+                tableNote.style.display = 'none';
+                return;
+            }
+            table.style.display = 'table';
+            emptyState.style.display = 'none';
+            tableNote.style.display = 'block';
+
+            const preds = fans.map(f => predictions[f.id] !== null && predictions[f.id] !== undefined ? predictions[f.id] :
+            null);
+            const validPreds = preds.filter(p => p !== null);
+            const contribs = validPreds.length > 0 ? calcContributions(validPreds) : [];
+
+            let html = '';
+            let ci = 0;
+            for (const fan of fans) {
+                const pred = predictions[fan.id] !== null && predictions[fan.id] !== undefined ?
+                    predictions[fan.id].toFixed(1) :
+                    '—';
+                const contrib = predictions[fan.id] !== null && predictions[fan.id] !== undefined ?
+                    contribs[ci++].toFixed(1) + '%' :
+                    '—';
+                html += `
+                    <tr>
+                        <td><strong>${escapeHtml(fan.name)}</strong></td>
+                        <td>${fan.actualVoltage.toFixed(1)}</td>
+                        <td>${fan.actualCurrent.toFixed(2)}</td>
+                        <td>${fan.actualPower.toFixed(1)}</td>
+                        <td>${fan.actualRPM}</td>
+                        <td>${pred}</td>
+                        <td>${contrib}</td>
+                        <td><button class="delete-btn" data-id="${fan.id}" title="Remove">✕</button></td>
+                    </tr>
+                `;
+            }
+            tableBody.innerHTML = html;
+
+            document.querySelectorAll('.delete-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const id = parseInt(btn.dataset.id);
+                    removeFan(id);
+                });
+            });
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        // ── update stats ──
+        function updateStats() {
+            const count = fans.length;
+            statFans.textContent = count;
+            fanCountBadge.textContent = count;
+
+            const preds = Object.values(predictions).filter(v => v !== null && v !== undefined);
+            if (preds.length > 0) {
+                const avg = preds.reduce((a, b) => a + b, 0) / preds.length;
+                statIndividual.textContent = avg.toFixed(1) + ' dB';
+            } else {
+                statIndividual.textContent = '—';
+            }
+
+            const validPreds = Object.values(predictions).filter(v => v !== null && v !== undefined);
+            if (validPreds.length > 0) {
+                const cum = calcCumulative(validPreds);
+                if (cum !== null) {
+                    statCumulative.textContent = cum.toFixed(1) + ' dB';
+                    cumulativeBadge.textContent = cum.toFixed(1);
+                    cumulativeValue.textContent = cum.toFixed(1) + ' dB(A)';
+                    cumulativeDetail.textContent =
+                        `Based on ${validPreds.length} fan${validPreds.length>1?'s':''} · log sum: ${validPreds.map(v=>v.toFixed(1)).join(' + ')}`;
+                    cumulativeBox.style.display = 'block';
+                }
+            } else {
+                statCumulative.textContent = '—';
+                cumulativeBadge.textContent = '—';
+                cumulativeBox.style.display = 'none';
+            }
+        }
+
+        // ── predict all ──
+        function predictAllFans() {
+            if (!modelTrained) {
+                alert('Model is still training. Please wait a moment.');
+                return;
+            }
+            if (fans.length === 0) {
+                alert('Add at least one fan first.');
+                return;
+            }
+
+            for (const fan of fans) {
+                const pred = predictFan(fan);
+                if (pred !== null) {
+                    predictions[fan.id] = pred;
+                }
+            }
+            renderTable();
+            updateStats();
+            updateCharts();
+        }
+
+        // ── auto-calc power ──
+        function autoCalcPower() {
+            const v = parseFloat(actualVoltageInput.value) || 0;
+            const a = parseFloat(actualCurrentInput.value) || 0;
+            const p = v * a;
+            if (p > 0) {
+                actualPowerInput.value = Math.round(p * 10) / 10;
+            }
+        }
+
+        actualVoltageInput.addEventListener('input', autoCalcPower);
+        actualCurrentInput.addEventListener('input', autoCalcPower);
+
+        // ── range warning (uses readFanForm, no side effects) ──
+        function checkRangeWarning() {
+            const fanData = readFanForm();
+            if (normMins && normRanges && !isWithinTrainingRange(fanData)) {
+                rangeWarning.style.display = 'block';
+            } else {
+                rangeWarning.style.display = 'none';
+            }
+        }
+
+        ['actualVoltage', 'actualCurrent', 'actualPower', 'actualRpm', 'fanDiameter', 'ratedNoise'].forEach(id => {
+            document.getElementById(id).addEventListener('input', checkRangeWarning);
+        });
+
+        // ════════════════════════════════════════════════════════════════
+        // 4.  CHARTS (Chart.js) — updated with acoustic energy contributions
+        // ════════════════════════════════════════════════════════════════
+
+        function updateCharts() {
+            const labels = fans.map(f => f.name);
+            const preds = fans.map(f => predictions[f.id] !== null && predictions[f.id] !== undefined ? predictions[f.id] : 0);
+            const powers = fans.map(f => f.actualPower);
+            const validPreds = preds.filter(v => v > 0);
+            const contribs = validPreds.length > 0 ? calcContributions(validPreds) : [];
+
+            // ── Noise bar chart ──
+            const ctx1 = document.getElementById('barChartNoise').getContext('2d');
+            if (chartNoise) chartNoise.destroy();
+            chartNoise = new Chart(ctx1, {
+                type: 'bar',
+                data: {
+                    labels: labels.length ? labels : ['No fans'],
+                    datasets: [{
+                        label: 'Predicted Noise (dB(A))',
+                        data: labels.length ? preds : [0],
+                        backgroundColor: labels.length ? preds.map(v => {
+                            if (v < 30) return '#4ade80';
+                            if (v < 40) return '#fbbf24';
+                            if (v < 50) return '#fb923c';
+                            return '#f87171';
+                        }) : ['#4a5a6a'],
+                        borderRadius: 4,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: '#1a2a3a' }, ticks: { color: '#94a3b8' } },
+                        x: { grid: { display: false }, ticks: { color: '#94a3b8', maxRotation: 30 } }
+                    }
+                }
+            });
+
+            // ── Power vs Noise bar ──
+            const ctx2 = document.getElementById('barChartPower').getContext('2d');
+            if (chartPower) chartPower.destroy();
+            chartPower = new Chart(ctx2, {
+                type: 'bar',
+                data: {
+                    labels: labels.length ? labels : ['No fans'],
+                    datasets: [{
+                        label: 'Actual Power (W)',
+                        data: labels.length ? powers : [0],
+                        backgroundColor: '#60a5fa',
+                        borderRadius: 4,
+                        order: 2,
+                    }, {
+                        label: 'Predicted Noise (dB(A))',
+                        data: labels.length ? preds : [0],
+                        backgroundColor: '#a78bfa',
+                        borderRadius: 4,
+                        order: 1,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { labels: { color: '#94a3b8', boxWidth: 12, padding: 6, font: { size: 10 } } },
+                    },
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: '#1a2a3a' }, ticks: { color: '#94a3b8' } },
+                        x: { grid: { display: false }, ticks: { color: '#94a3b8', maxRotation: 30 } }
+                    }
+                }
+            });
+
+            // ── Pie chart (acoustic energy contribution) ──
+            const ctx3 = document.getElementById('pieChart').getContext('2d');
+            if (chartPie) chartPie.destroy();
+
+            const hasData = labels.length > 0 && preds.some(v => v > 0);
+            const pieLabels = hasData ? labels : ['No data'];
+            const pieData = hasData ? contribs : [1];
+            const pieColors = hasData ? [
+                '#60a5fa', '#a78bfa', '#4ade80', '#fbbf24', '#fb923c',
+                '#f87171', '#34d399', '#818cf8', '#f472b6', '#22d3ee',
+                '#facc15', '#a3e635', '#f97316', '#e879f9', '#14b8a6'
+            ] : ['#4a5a6a'];
+
+            chartPie = new Chart(ctx3, {
+                type: 'pie',
+                data: {
+                    labels: pieLabels,
+                    datasets: [{
+                        data: pieData,
+                        backgroundColor: pieColors,
+                        borderColor: '#0b1120',
+                        borderWidth: 2,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'right',
+                            labels: {
+                                color: '#94a3b8',
+                                boxWidth: 12,
+                                padding: 6,
+                                font: { size: 10 }
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(ctx) {
+                                    const label = ctx.label || '';
+                                    const idx = ctx.dataIndex;
+                                    const dB = hasData && preds[idx] ? preds[idx].toFixed(1) : '—';
+                                    const pct = ctx.parsed.toFixed(1);
+                                    return label + ': ' + dB + ' dB(A) · Acoustic Contribution: ' + pct + '%';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // ════════════════════════════════════════════════════════════════
+        // 5.  EVENT BINDING
+        // ════════════════════════════════════════════════════════════════
+
+        addBtn.addEventListener('click', () => {
+            const fanData = readFanForm();
+            if (addFanToSystem(fanData)) {
+                // Increment name for next
+                const parts = fanData.name.split('-');
+                if (parts.length > 1 && !isNaN(parts[parts.length - 1])) {
+                    const num = parseInt(parts[parts.length - 1]) + 1;
+                    parts[parts.length - 1] = num;
+                    fanNameInput.value = parts.join('-');
+                } else {
+                    fanNameInput.value = fanData.name + '-1';
+                }
+                // Clear warning if shown
+                rangeWarning.style.display = 'none';
+            }
+        });
+
+        predictBtn.addEventListener('click', predictAllFans);
+        clearBtn.addEventListener('click', clearAllFans);
+        loadSampleBtn.addEventListener('click', loadSampleFans);
+
+        // Enter key on inputs
+        document.querySelectorAll('#fanName, #ratedNoise, #actualVoltage, #actualCurrent, #actualPower, #actualRpm, #fanDiameter')
+            .forEach(el => {
+                el.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addBtn.click();
+                    }
+                });
+            });
+
+        // ════════════════════════════════════════════════════════════════
+        // 6.  INIT: Train model & start
+        // ════════════════════════════════════════════════════════════════
+
+        async function init() {
+            document.getElementById('modelStatusText').textContent = 'initializing...';
+            await trainModel();
+            loadSampleFans();
+            setTimeout(() => {
+                predictAllFans();
+            }, 300);
+            // Initial range check
+            checkRangeWarning();
+        }
+
+        init();
+        console.log('🌀 Fan Noise Level Estimation App');
+        console.log('📊 Dataset: ' + SYNTHETIC_DATA.length + ' synthetic records (80/20 split)');
+        console.log('🧠 Model: Artificial Neural Network (ANN) Regression');
+        console.log('📈 Features:', FEATURES.join(', '));
+        console.log('💡 Add fans and predict noise levels.');
+    </script>
+</body>
+</html>
